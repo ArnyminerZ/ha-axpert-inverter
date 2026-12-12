@@ -1,7 +1,9 @@
 # Axpert Inverter Home Assistant Integration
 
+<!-- ha-marketplace:exclude-start -->
 [![Open your Home Assistant instance and open this repository in the Marketplace.](https://my.home-assistant.io/badges/marketplace_repository.svg)](https://my.home-assistant.io/redirect/marketplace_repository/?owner=ArnyminerZ&repository=ha-axpert-inverter&category=integration)
 [![Open your Home Assistant instance and start setting up a new integration.](https://my.home-assistant.io/badges/config_flow_start.svg)](https://my.home-assistant.io/redirect/config_flow_start/?domain=axpert_inverter)
+<!-- ha-marketplace:exclude-end -->
 
 This custom component integrates Axpert Inverters directly into Home Assistant via USB (HID), replacing the need for external tools like `mppsolar` or MQTT bridges. It communicates directly with the inverter using the QPIGS protocol.
 
@@ -37,6 +39,7 @@ Ensure your Home Assistant host has access to the inverter's USB port.
 - If using Docker, map the device: `--device /dev/hidraw0:/dev/hidraw0`.
 - Stop any other services using the port (e.g., `mppsolar` container).
 
+<!-- ha-marketplace:exclude-start -->
 ## Installation
 
 ### Option 1: Marketplace (Recommended)
@@ -62,6 +65,7 @@ Home Assistant 2026.11 replaced HACS with the built-in **Marketplace**. On earli
     cp -r custom_components/axpert_inverter /config/custom_components/
     ```
 2.  Restart Home Assistant.
+<!-- ha-marketplace:exclude-end -->
 
 ## Configuration
 
