@@ -4,6 +4,7 @@
   "categories": ["energy.solar_batteries"],
   "codeowners": [],
   "config_flow": true,
+  "connectivity": ["serial"],
   "dependencies": [
     "usb"
   ],
