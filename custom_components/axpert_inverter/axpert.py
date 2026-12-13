@@ -5,9 +5,14 @@ import usb.core
 import usb.util
 
 from .const import BACKEND_HIDRAW, BACKEND_USB
+from .pv import parse_qpigs2
 from .hidraw import HidrawConnection, resolve_hidraw_path
 
 _LOGGER = logging.getLogger(__name__)
+
+class CommandNotSupported(Exception):
+    """The inverter answered NAK: it doesn't implement the command."""
+
 
 class USBConnection:
     """Helper to handle USB connection."""
@@ -200,8 +205,12 @@ class AxpertInverter:
 
         return bytes([high, low])
 
-    def send_command(self, command: str) -> str:
-        """Send a command to the inverter and return the response."""
+    def send_command(self, command: str, retry_nak: bool = True) -> str:
+        """Send a command to the inverter and return the response.
+
+        With retry_nak=False a NAK is not retried and raises CommandNotSupported
+        immediately (used to probe optional commands such as QPIGS2).
+        """
         with self._lock:
             # Ensure at least 500ms between commands
             time_since_last = time.time() - self._last_command_time
@@ -242,11 +251,13 @@ class AxpertInverter:
                     if response == b'(ACK' or response == b'ACK':
                         return 'ACK'
                     if response == b'(NAK' or response == b'NAK':
+                        if not retry_nak:
+                            raise CommandNotSupported(f"Command \"{command}\" not supported")
                         if attempt == 0:
                             _LOGGER.warning(f"Got NAK for command {command}, retrying in 1s...")
                             time.sleep(1)
                             continue
-                        raise Exception(f"Command \"{command}\" not supported")
+                        raise CommandNotSupported(f"Command \"{command}\" not supported")
 
                     # Extract CRC and Data
                     # Format: (DATA<CRC>
@@ -320,6 +331,8 @@ class AxpertInverter:
                     
                     return decoded_response
     
+                except CommandNotSupported:
+                    raise
                 except Exception as e:
                     if attempt == 1:
                         _LOGGER.error(f"Failed to communicate with inverter after retries: {e}")
@@ -384,6 +397,18 @@ class AxpertInverter:
         except (ValueError, IndexError) as e:
             _LOGGER.error(f"Error parsing QPIGS data: {e} | Raw: {raw}")
             return {}
+
+    def get_pv2_status(self) -> dict:
+        """Get second MPPT tracker status (QPIGS2).
+
+        Raises CommandNotSupported on NAK (single-MPPT inverters); returns {}
+        if the response can't be parsed.
+        """
+        raw = self.send_command("QPIGS2", retry_nak=False)
+        data = parse_qpigs2(raw)
+        if not data:
+            _LOGGER.warning(f"Unexpected QPIGS2 response: {raw}")
+        return data
 
     def get_warnings(self) -> str:
         """Get warning status (QPIWS)."""

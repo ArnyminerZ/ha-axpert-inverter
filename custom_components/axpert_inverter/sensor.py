@@ -29,6 +29,7 @@ import homeassistant.util.dt as dt_util
 from .const import DOMAIN
 from .coordinator import AxpertDataUpdateCoordinator
 from .entity import AxpertEntity
+from .pv import pv_total_power, pv2_power
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -74,6 +75,16 @@ async def async_setup_entry(
         AxpertPowerFactorSensor(coordinator),
     ]
     
+    # Second MPPT tracker: only on inverters that answered QPIGS2
+    if coordinator.has_pv2:
+        entities.extend([
+            AxpertSensor(coordinator, "pv2_input_voltage", UnitOfElectricPotential.VOLT, SensorDeviceClass.VOLTAGE),
+            AxpertSensor(coordinator, "pv2_input_current", UnitOfElectricCurrent.AMPERE, SensorDeviceClass.CURRENT),
+            AxpertSensor(coordinator, "pv2_charging_power", UnitOfPower.WATT, SensorDeviceClass.POWER),
+            AxpertPVTotalSensor(coordinator),
+            AxpertEnergySensor(coordinator, "pv2_energy", "pv2_power"),
+        ])
+
     # Energy Sensors (Integration)
     entities.append(AxpertEnergySensor(coordinator, "pv_energy", "pv_power"))
     entities.append(AxpertEnergySensor(coordinator, "load_energy", "ac_output_active_power"))
@@ -148,6 +159,27 @@ class AxpertPVSensor(AxpertEntity, SensorEntity):
         a = self.coordinator.data.get("pv_input_current", 0)
         return round(float(v) * float(a), 1)
 
+class AxpertPVTotalSensor(AxpertEntity, SensorEntity):
+    """Total PV power (PV1 + PV2) on dual-MPPT inverters."""
+
+    _attr_has_entity_name = True
+    _attr_translation_key = "pv_total_power"
+
+    def __init__(self, coordinator):
+        super().__init__(coordinator, source_type="calculated")
+        self._attr_native_unit_of_measurement = UnitOfPower.WATT
+        self._attr_device_class = SensorDeviceClass.POWER
+        self._attr_unique_id = "axpert_pv_total_power"
+        self._attr_state_class = SensorStateClass.MEASUREMENT
+
+    @property
+    def native_value(self):
+        data = self.coordinator.data
+        pv1 = float(data["pv_charging_power"]) if "pv_charging_power" in data else (
+            float(data.get("pv_input_voltage", 0)) * float(data.get("pv_input_current", 0))
+        )
+        return round(pv1 + pv2_power(data), 1)
+
 class AxpertEnergySensor(AxpertEntity, RestoreEntity, SensorEntity):
     """Sensor that integrates power over time to calculate energy (kWh)."""
     
@@ -213,6 +245,8 @@ class AxpertEnergySensor(AxpertEntity, RestoreEntity, SensorEntity):
                 v = self.coordinator.data.get("pv_input_voltage", 0)
                 a = self.coordinator.data.get("pv_input_current", 0)
                 current_power = float(v) * float(a)
+        elif self._source_key == "pv2_power":
+            current_power = pv2_power(self.coordinator.data)
         elif self._source_key == "grid_power":
             try:
                 p_load = float(self.coordinator.data.get("ac_output_active_power", 0))
@@ -224,9 +258,7 @@ class AxpertEnergySensor(AxpertEntity, RestoreEntity, SensorEntity):
                 batt_dis_i = float(self.coordinator.data.get("battery_discharge_current", 0))
                 p_discharge = batt_v * batt_dis_i
                 
-                pv_v = float(self.coordinator.data.get("pv_input_voltage", 0))
-                pv_i = float(self.coordinator.data.get("pv_input_current", 0))
-                p_pv = pv_v * pv_i
+                p_pv = pv_total_power(self.coordinator.data)
                 
                 current_power = p_load + p_charge - p_discharge - p_pv
                 if current_power < 0:
@@ -349,9 +381,7 @@ class AxpertGridCurrentSensor(AxpertEntity, SensorEntity):
             batt_dis_i = float(self.coordinator.data.get("battery_discharge_current", 0))
             p_discharge = batt_v * batt_dis_i
             
-            pv_v = float(self.coordinator.data.get("pv_input_voltage", 0))
-            pv_i = float(self.coordinator.data.get("pv_input_current", 0))
-            p_pv = pv_v * pv_i
+            p_pv = pv_total_power(self.coordinator.data)
             
             # Active Power Balance
             p_grid = p_load + p_charge - p_discharge - p_pv
@@ -419,9 +449,7 @@ class AxpertGridPowerSensor(AxpertEntity, SensorEntity):
             batt_dis_i = float(self.coordinator.data.get("battery_discharge_current", 0))
             p_discharge = batt_v * batt_dis_i
             
-            pv_v = float(self.coordinator.data.get("pv_input_voltage", 0))
-            pv_i = float(self.coordinator.data.get("pv_input_current", 0))
-            p_pv = pv_v * pv_i
+            p_pv = pv_total_power(self.coordinator.data)
             
             p_grid = p_load + p_charge - p_discharge - p_pv
             
@@ -470,9 +498,7 @@ class AxpertInverterLossSensor(AxpertEntity, SensorEntity):
             batt_dis_i = float(self.coordinator.data.get("battery_discharge_current", 0))
             p_discharge = batt_v * batt_dis_i
             
-            pv_v = float(self.coordinator.data.get("pv_input_voltage", 0))
-            pv_i = float(self.coordinator.data.get("pv_input_current", 0))
-            p_pv = pv_v * pv_i
+            p_pv = pv_total_power(self.coordinator.data)
             
             # Loss = Power In - Power Out
             # Power In = PV + Battery Discharge

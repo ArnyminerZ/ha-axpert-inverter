@@ -8,7 +8,7 @@ from homeassistant.helpers.update_coordinator import (
     UpdateFailed,
 )
 
-from .axpert import AxpertInverter
+from .axpert import AxpertInverter, CommandNotSupported
 from .const import DOMAIN, DEFAULT_SCAN_INTERVAL, CONF_SCAN_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
@@ -35,6 +35,9 @@ class AxpertDataUpdateCoordinator(DataUpdateCoordinator):
         self.model_id = None
         self.model_name = None
         self.rated_information = None
+        # Second MPPT tracker (QPIGS2): None = not probed yet, True/False = known
+        self.has_pv2: bool | None = None
+        self._pv2_failures = 0
 
     async def _async_update_data(self):
         """Update data via library."""
@@ -64,6 +67,10 @@ class AxpertDataUpdateCoordinator(DataUpdateCoordinator):
         if not data:
             raise UpdateFailed("Received empty data from QPIGS")
             
+        # Second MPPT tracker (dual-MPPT models only)
+        if self.has_pv2 is not False:
+            data.update(self._read_pv2())
+
         # Get warnings
         warnings = self.inverter.get_warnings()
         if warnings:
@@ -79,3 +86,31 @@ class AxpertDataUpdateCoordinator(DataUpdateCoordinator):
             data.update(self.rated_information)
         
         return data
+
+    def _read_pv2(self) -> dict:
+        """Read QPIGS2, probing support the first time.
+
+        A NAK means a single-MPPT inverter: stop asking for good. Transient
+        errors or unparseable answers are retried, giving up after 3 in a row.
+        """
+        try:
+            pv2 = self.inverter.get_pv2_status()
+        except CommandNotSupported:
+            _LOGGER.info("Inverter doesn't support QPIGS2: assuming a single MPPT tracker")
+            self.has_pv2 = False
+            return {}
+        except Exception as err:
+            _LOGGER.debug(f"QPIGS2 failed: {err}")
+            pv2 = {}
+
+        if pv2:
+            self.has_pv2 = True
+            self._pv2_failures = 0
+            return pv2
+
+        if self.has_pv2 is None:
+            self._pv2_failures += 1
+            if self._pv2_failures >= 3:
+                _LOGGER.info("QPIGS2 gave no usable answer 3 times: assuming a single MPPT tracker")
+                self.has_pv2 = False
+        return {}
