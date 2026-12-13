@@ -176,6 +176,21 @@
             "pv_input_current": {
                 "name": "PV Input Current"
             },
+            "pv2_input_voltage": {
+                "name": "PV2 Input Voltage"
+            },
+            "pv2_input_current": {
+                "name": "PV2 Input Current"
+            },
+            "pv2_charging_power": {
+                "name": "PV2 Power"
+            },
+            "pv_total_power": {
+                "name": "PV Total Power"
+            },
+            "pv2_energy": {
+                "name": "PV2 Energy"
+            },
             "pv_energy": {
                 "name": "PV Energy"
             },

@@ -18,6 +18,7 @@ DEFAULT_SCAN_INTERVAL = 5
 
 # Commands
 CMD_QPIGS = "QPIGS"
+CMD_QPIGS2 = "QPIGS2"  # Second MPPT tracker (dual-MPPT models only)
 CMD_QMOD = "QMOD"
 CMD_QID = "QID"
 CMD_PGR00 = "PGR00"  # Appliance range (Generator)
