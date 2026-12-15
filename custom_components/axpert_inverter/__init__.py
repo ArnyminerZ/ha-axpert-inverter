@@ -5,6 +5,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, ServiceCall, SupportsResponse
 from homeassistant.exceptions import ServiceValidationError, HomeAssistantError
+from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
 from .axpert import AxpertInverter
@@ -15,8 +16,52 @@ _LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [Platform.SENSOR, Platform.SELECT, Platform.BINARY_SENSOR, Platform.NUMBER]
 
+# Only read-only queries (Q...) may be sent through the raw service. Writes (PF factory reset,
+# PSDV/PCVV/PBFT battery voltages, POP/PCP priorities, ...) go through the validated entities.
+SEND_COMMAND_SCHEMA = vol.Schema(
+    {
+        vol.Required("command"): vol.All(cv.string, vol.Upper, vol.Match(r"^Q[A-Z0-9]{1,9}\Z")),
+        vol.Optional("entry_id"): cv.string,
+    }
+)
+
+
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Set up the Axpert Inverter component."""
+    """Set up the Axpert Inverter component and its services."""
+
+    async def handle_send_command(call: ServiceCall):
+        """Send a read-only query to the inverter and return its response."""
+        coordinators: dict = hass.data.get(DOMAIN, {})
+        entry_id = call.data.get("entry_id")
+        if entry_id is not None:
+            coordinator = coordinators.get(entry_id)
+        elif len(coordinators) == 1:
+            coordinator = next(iter(coordinators.values()))
+        else:
+            coordinator = None
+        if coordinator is None:
+            raise ServiceValidationError(
+                "No matching loaded Axpert inverter; pass entry_id when several are configured"
+            )
+
+        command = call.data["command"]
+        try:
+            _LOGGER.debug("Sending command: %s", command)
+            response = await hass.async_add_executor_job(coordinator.inverter.send_command, command)
+        except Exception as e:
+            if "not supported" in str(e):
+                raise ServiceValidationError(f"Command '{command}' is not supported by this inverter.")
+            _LOGGER.error("Command %s failed: %s", command, e)
+            raise HomeAssistantError(f"Command failed: {e}")
+        return {"response": response}
+
+    hass.services.async_register(
+        DOMAIN,
+        "send_command",
+        handle_send_command,
+        schema=SEND_COMMAND_SCHEMA,
+        supports_response=SupportsResponse.OPTIONAL,
+    )
     return True
 
 async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
@@ -46,28 +91,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.data.setdefault(DOMAIN, {})[entry.entry_id] = coordinator
 
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
-
-    async def handle_send_command(call: ServiceCall):
-        """Handle the service call to send a command."""
-        command = call.data.get("command")
-        if command:
-            try:
-                _LOGGER.debug(f"Sending command: {command}")
-                response = await hass.async_add_executor_job(inverter.send_command, command)
-                _LOGGER.info(f"Command '{command}' response: {response}")
-                return {"response": response}
-            except Exception as e:
-                err_msg = str(e)
-                if "not supported" in err_msg:
-                    raise ServiceValidationError(f"Command '{command}' is not supported by this inverter.")
-                _LOGGER.error(f"Command failed: {e}")
-                raise HomeAssistantError(f"Command failed: {e}")
-        else:
-            raise ValueError("No command provided")
-
-    hass.services.async_register(
-        DOMAIN, "send_command", handle_send_command, supports_response=SupportsResponse.OPTIONAL
-    )
 
     return True
 

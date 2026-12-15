@@ -1,14 +1,17 @@
 send_command:
   name: Send Command
-  description: Sends a raw command to the Axpert Inverter and returns the response.
+  description: Sends a read-only query (a command starting with Q, e.g. QPIGS or QID) to the Axpert Inverter and returns the response. Commands that change settings are not accepted; use the number and select entities for those.
   fields:
     command:
       name: Command
-      description: The command string to send (e.g., QPIGS, QID).
+      description: The query to send (e.g., QPIGS, QID).
       required: true
+      example: QPIGS
       selector:
         text:
-    response:
-      name: Response
-      description: The raw response from the inverter.
-      example: "(000.0 00.0 230.0 50.0 ..."
+    entry_id:
+      name: Config entry ID
+      description: Which inverter to query. Only needed when several are configured.
+      required: false
+      selector:
+        text:

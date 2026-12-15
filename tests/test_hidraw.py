@@ -118,3 +118,16 @@ def test_discover_does_not_reattach_when_present(tmp_path, monkeypatch):
     monkeypatch.setattr(hidraw, "find_hidraw_devices", lambda: real(sys_root=tmp_path))
     monkeypatch.setattr(hidraw, "reattach_kernel_driver", lambda *a: (_ for _ in ()).throw(AssertionError("unexpected")))
     assert len(hidraw.discover_hidraw_devices()) == 1
+
+
+def test_only_hidraw_nodes_are_valid_paths():
+    assert hidraw.is_valid_hidraw_path("/dev/hidraw0")
+    assert hidraw.is_valid_hidraw_path("/dev/hidraw12")
+    for bad in (None, "", "/dev/sda", "/dev/hidraw", "/dev/hidraw0/../sda", "/tmp/hidraw0", "/dev/hidraw0\n"):
+        assert not hidraw.is_valid_hidraw_path(bad)
+
+
+def test_connection_refuses_non_hidraw_path(tmp_path):
+    import pytest
+    with pytest.raises(ValueError):
+        hidraw.HidrawConnection(str(tmp_path / "file")).__enter__()

@@ -16,7 +16,8 @@
             }
         },
         "error": {
-            "cannot_connect": "Failed to connect to the inverter"
+            "cannot_connect": "Failed to connect to the inverter",
+            "invalid_path": "The device must be a /dev/hidrawN node"
         },
         "abort": {
             "already_configured": "Device is already configured"
@@ -35,7 +36,8 @@
             }
         },
         "error": {
-            "cannot_connect": "Failed to connect to the inverter"
+            "cannot_connect": "Failed to connect to the inverter",
+            "invalid_path": "The device must be a /dev/hidrawN node"
         }
     },
     "entity": {

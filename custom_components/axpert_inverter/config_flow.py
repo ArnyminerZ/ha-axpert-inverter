@@ -24,7 +24,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
 )
 from .axpert import AxpertInverter
-from .hidraw import HidrawDevice, discover_hidraw_devices
+from .hidraw import HidrawDevice, discover_hidraw_devices, is_valid_hidraw_path
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -49,6 +49,10 @@ async def _async_validate(hass: HomeAssistant, user_input: dict) -> tuple[dict, 
     path = data.get(CONF_DEVICE_PATH) or DEFAULT_DEVICE_PATH
     data[CONF_DEVICE_PATH] = path
     data.setdefault(CONF_BACKEND, BACKEND_HIDRAW)
+
+    # Never open an arbitrary path read/write: only /dev/hidrawN is accepted
+    if data[CONF_BACKEND] == BACKEND_HIDRAW and not is_valid_hidraw_path(path):
+        return data, None, "invalid_path"
 
     # Remember the stable USB port so the device is found again if hidrawN renumbers
     devices: list[HidrawDevice] = await hass.async_add_executor_job(discover_hidraw_devices)
