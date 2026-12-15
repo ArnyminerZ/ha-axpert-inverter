@@ -16,7 +16,8 @@
             }
         },
         "error": {
-            "cannot_connect": "No s'ha pogut connectar a l'inversor"
+            "cannot_connect": "No s'ha pogut connectar a l'inversor",
+            "invalid_path": "El dispositiu ha de ser un node /dev/hidrawN"
         },
         "abort": {
             "already_configured": "El dispositiu ja està configurat"
@@ -35,7 +36,8 @@
             }
         },
         "error": {
-            "cannot_connect": "No s'ha pogut connectar a l'inversor"
+            "cannot_connect": "No s'ha pogut connectar a l'inversor",
+            "invalid_path": "El dispositiu ha de ser un node /dev/hidrawN"
         }
     },
     "entity": {

@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import select
 import time
 from dataclasses import dataclass
@@ -18,6 +19,13 @@ AXPERT_VID = 0x0665
 AXPERT_PID = 0x5161
 
 SYSFS_HIDRAW = Path("/sys/class/hidraw")
+
+_HIDRAW_PATH_RE = re.compile(r"^/dev/hidraw\d{1,3}$")
+
+
+def is_valid_hidraw_path(path: str | None) -> bool:
+    """True only for /dev/hidrawN, so we never open or write to an arbitrary file or disk."""
+    return bool(path) and _HIDRAW_PATH_RE.fullmatch(path) is not None
 
 
 @dataclass(frozen=True)
@@ -119,7 +127,7 @@ def resolve_hidraw_path(path: str | None, phys: str | None = None) -> str:
             for dev in devices:
                 if dev.phys == phys:
                     return dev.path
-        if path and os.path.exists(path):
+        if is_valid_hidraw_path(path) and os.path.exists(path):
             return path
         if attempt == 0 and reattach_kernel_driver():
             time.sleep(1.5)  # let udev create the node
@@ -143,7 +151,9 @@ class HidrawConnection:
         self._fd: int | None = None
 
     def __enter__(self):
-        self._fd = os.open(self.path, os.O_RDWR | os.O_NONBLOCK)
+        if not is_valid_hidraw_path(self.path):
+            raise ValueError(f"Refusing to open {self.path!r}: not a /dev/hidrawN node")
+        self._fd = os.open(self.path, os.O_RDWR | os.O_NONBLOCK | os.O_NOCTTY | os.O_CLOEXEC)
         return self
 
     def __exit__(self, exc_type, exc_val, exc_tb):

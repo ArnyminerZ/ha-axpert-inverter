@@ -296,9 +296,11 @@ class AxpertInverter:
                                         break
                                         
                             if not found_smart:
-                                _LOGGER.warning(f"CRC mismatch for {command}: Recv {std_crc_received.hex()} vs Calc {std_crc_calc.hex()}. Smart scan failed to recover.")
-                                # Fallback to standard split even if invalid, as we can't do better
-                                raw_data = std_data
+                                # Never trust a frame that fails its CRC: retry instead
+                                raise ValueError(
+                                    f"CRC mismatch for {command}: received {std_crc_received.hex()}, "
+                                    f"calculated {std_crc_calc.hex()}"
+                                )
 
                     else:
                         raw_data = response
@@ -405,7 +407,7 @@ class AxpertInverter:
     def set_ac_input_range(self, mode_code: str) -> bool:
         """Set AC Input Range. PGR00 or PGR01."""
         resp = self.send_command(mode_code)
-        return "ACK" in resp
+        return resp == "ACK"
         
     def get_rated_information(self) -> dict:
         """Get Rated Information (QPIRI)."""
@@ -441,6 +443,10 @@ class AxpertInverter:
             # 14: Max Total Charging Current
             # 15: Input Voltage Range (0:Appliance, 1:UPS)
             
+            if len(parts) > 7:
+                # Battery rating voltage, used to bound the voltage setpoints
+                data["battery_nominal_voltage"] = float(parts[7])
+
             if len(parts) > 9:
                 data["battery_cutoff_voltage"] = float(parts[9])
             
@@ -473,43 +479,43 @@ class AxpertInverter:
     def set_output_source_priority(self, priority: str) -> bool:
         """Set Output Source Priority. 00/01/02."""
         # POP00, POP01, POP02
-        return "ACK" in self.send_command(f"POP{priority}")
+        return self.send_command(f"POP{priority}") == "ACK"
 
     def set_charger_source_priority(self, priority: str) -> bool:
         """Set Charger Source Priority. 00/01/02/03."""
         # PCP00, PCP01, PCP02, PCP03
-        return "ACK" in self.send_command(f"PCP{priority}")
+        return self.send_command(f"PCP{priority}") == "ACK"
     
     def set_max_charging_current(self, current: int) -> bool:
         """Set Max Charging Current. MNCHGC<nnn>."""
         # Current usually padded to 3 digits like 060
         cmd = f"MNCHGC{current:03}"
-        return "ACK" in self.send_command(cmd)
+        return self.send_command(cmd) == "ACK"
 
     def set_max_utility_charging_current(self, current: int) -> bool:
         """Set Max Utility Charging Current. MUCHGC<nnn>."""
         cmd = f"MUCHGC{current:03}"
-        return "ACK" in self.send_command(cmd)
+        return self.send_command(cmd) == "ACK"
 
     def set_battery_type(self, batt_type: str) -> bool:
         """Set Battery Type. PBT<nn>. 00:AGM, 01:Flooded, 02:User."""
         cmd = f"PBT{batt_type}"
-        return "ACK" in self.send_command(cmd)
+        return self.send_command(cmd) == "ACK"
 
     def set_battery_cutoff_voltage(self, voltage: float) -> bool:
         """Set Battery Cut-off Voltage. PSDV<nn.n>."""
         cmd = f"PSDV{voltage:04.1f}"
-        return "ACK" in self.send_command(cmd)
+        return self.send_command(cmd) == "ACK"
 
     def set_battery_bulk_voltage(self, voltage: float) -> bool:
         """Set Battery Bulk (C.V.) Voltage. PCVV<nn.n>."""
         cmd = f"PCVV{voltage:04.1f}"
-        return "ACK" in self.send_command(cmd)
+        return self.send_command(cmd) == "ACK"
 
     def set_battery_float_voltage(self, voltage: float) -> bool:
         """Set Battery Float Voltage. PBFT<nn.n>."""
         cmd = f"PBFT{voltage:04.1f}"
-        return "ACK" in self.send_command(cmd)
+        return self.send_command(cmd) == "ACK"
 
     def get_firmware_version(self) -> str:
         """Get Main CPU Firmware Version (QVFW)."""
